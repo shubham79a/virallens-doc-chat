@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
-import { GoogleGenAI, Type } from '@google/genai';
-import { env } from '../config/env.js';
+import { Type } from '@google/genai';
+import {
+  formatGeminiErrorMessage,
+  getGenAIClient,
+  withGeminiRetry,
+  withModelFallback,
+} from '../lib/gemini.js';
 import { prisma } from '../lib/prisma.js';
 import { storageService } from './storage.js';
 
@@ -279,48 +284,12 @@ export function chunkMarkdownByPage(
   return chunks;
 }
 
-function isRateLimitError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const err = error as { status?: number; code?: number; message?: string };
-  if (err.status === 429 || err.code === 429) return true;
-  const msg = err.message ?? '';
-  return msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED');
-}
-
-async function withRetry<T>(
-  fn: () => Promise<T>,
-  maxRetries = 4,
-  baseDelayMs = 1500
-): Promise<T> {
-  let attempt = 0;
-  while (true) {
-    try {
-      return await fn();
-    } catch (error) {
-      if (!isRateLimitError(error) || attempt >= maxRetries) {
-        throw error;
-      }
-      const jitter = Math.floor(Math.random() * 400);
-      const delay = baseDelayMs * Math.pow(2, attempt) + jitter;
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      attempt += 1;
-    }
-  }
-}
-
-function getGenAIClient(): GoogleGenAI {
-  if (!env.GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY is not configured');
-  }
-  return new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-}
-
 export async function transcribePdfToMarkdown(pdfBuffer: Buffer): Promise<string> {
   const ai = getGenAIClient();
 
-  const response = await withRetry(() =>
+  const response = await withModelFallback((model) =>
     ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model,
       contents: [
         {
           role: 'user',
@@ -362,7 +331,7 @@ export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
 
   for (let i = 0; i < texts.length; i += batchSize) {
     const batch = texts.slice(i, i + batchSize);
-    const response = await withRetry(() =>
+    const response = await withGeminiRetry(() =>
       ai.models.embedContent({
         model: 'gemini-embedding-001',
         contents: batch,
@@ -396,9 +365,9 @@ export async function generateSummaryAndQuestions(
   const ai = getGenAIClient();
   const excerpt = markdown.slice(0, 24000);
 
-  const response = await withRetry(() =>
+  const response = await withModelFallback((model) =>
     ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model,
       contents: [
         {
           role: 'user',
@@ -529,8 +498,7 @@ export async function processDocumentVersion(params: {
       });
     }
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'Document processing failed';
+    const message = formatGeminiErrorMessage(error);
     console.error(`Ingestion failed for version ${versionId}:`, error);
 
     await prisma.documentVersion

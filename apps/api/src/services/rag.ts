@@ -1,5 +1,8 @@
-import { GoogleGenAI } from '@google/genai';
-import { env } from '../config/env.js';
+import {
+  formatGeminiErrorMessage,
+  getGenAIClient,
+  withModelFallback,
+} from '../lib/gemini.js';
 import { type RetrievedChunk, retrieveRelevantChunks } from './retrieval.js';
 
 export const ABSTENTION_MESSAGE =
@@ -123,30 +126,33 @@ async function defaultStreamCompletion(
   userPrompt: string,
   onToken: (text: string) => void
 ): Promise<string> {
-  if (!env.GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY is not configured');
+  const ai = getGenAIClient();
+
+  try {
+    return await withModelFallback(async (model) => {
+      const stream = await ai.models.generateContentStream({
+        model,
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        config: {
+          systemInstruction,
+          temperature: 0.1,
+        },
+      });
+
+      let fullText = '';
+      for await (const chunk of stream) {
+        const text = chunk.text;
+        if (text) {
+          fullText += text;
+          onToken(text);
+        }
+      }
+
+      return fullText.trim();
+    });
+  } catch (error) {
+    throw new Error(formatGeminiErrorMessage(error, 'Failed to generate answer'));
   }
-
-  const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-  const stream = await ai.models.generateContentStream({
-    model: 'gemini-2.5-flash',
-    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-    config: {
-      systemInstruction,
-      temperature: 0.1,
-    },
-  });
-
-  let fullText = '';
-  for await (const chunk of stream) {
-    const text = chunk.text;
-    if (text) {
-      fullText += text;
-      onToken(text);
-    }
-  }
-
-  return fullText.trim();
 }
 
 export async function generateGroundedAnswer(

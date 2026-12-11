@@ -13,6 +13,14 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(8, 'JWT_SECRET must be at least 8 characters'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   GEMINI_API_KEY: z.string().default(''),
+  GEMINI_MODEL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().default('gemini-3.5-flash-lite')
+  ),
+  GEMINI_FALLBACK_MODEL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().default('gemini-3-flash-preview')
+  ),
 });
 
 const parsed = envSchema.safeParse(process.env);
