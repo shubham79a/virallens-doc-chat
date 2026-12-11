@@ -12,6 +12,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   JWT_SECRET: z.string().min(8, 'JWT_SECRET must be at least 8 characters'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  GEMINI_API_KEY: z.string().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);
