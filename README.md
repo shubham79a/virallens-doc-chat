@@ -140,7 +140,7 @@ npm test
 
 ## AI Workflow & Caught Mistakes
 
-The project was built in vertical slices guided by [AGENTS.md](file:///s:/Shubham/Shubham%20Nolan/Project%20Dev/Assignment%20Placement/virallens-doc-chat/AGENTS.md):
+The project was built in vertical slices guided by [AGENTS.md](./AGENTS.md):
 
 1. **Monorepo, Docker & Auth**: Root `docker-compose.yml`, Prisma 6 schema with `pgvector` extension migration, HTTP-only cookie JWT auth, and Next.js `/login` + `/signup` scaffolding.
 2. **Ingestion & Versioning**: `StorageService`, `gemini` PDF transcription, `chunkMarkdownByPage`, `1536`-dim embeddings, auto-summary/starter questions, and atomic version swap + hard delete routes.
